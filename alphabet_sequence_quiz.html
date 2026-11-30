@@ -139,7 +139,7 @@
   .hint { color: var(--muted); margin-bottom: 18px; }
 
   .answers {
-    display: none;
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
     max-width: 520px;
@@ -155,6 +155,16 @@
 
   .answer small { display: block; color: #476052; margin-bottom: 4px; }
   .answer strong { font-size: 28px; color: var(--green); }
+
+  .answers .placeholder {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .answers .actual {
+    color: var(--green);
+    font-weight: 800;
+  }
 
   .controls {
     display: flex;
@@ -275,11 +285,11 @@
     <div class="answers" id="answers">
       <div class="answer" id="positionAnswer">
         <small>Alphabet position</small>
-        <strong id="positionValue">1</strong>
+        <strong id="positionValue"><span class="placeholder">—</span><span class="actual" hidden></span></strong>
       </div>
       <div class="answer" id="oppositeAnswer">
         <small>Opposite alphabet</small>
-        <strong id="oppositeValue">Z</strong>
+        <strong id="oppositeValue"><span class="placeholder">—</span><span class="actual" hidden></span></strong>
       </div>
     </div>
 
@@ -318,6 +328,7 @@
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
   const $ = id => document.getElementById(id);
+    const $$ = sel => document.querySelector(sel);
 
   let questions = [];
   let counts = Array(26).fill(0);
@@ -456,15 +467,21 @@
     $("progressBar").style.width =
       `${((currentIndex + 1) / questions.length) * 100}%`;
 
-    $("positionValue").textContent = positionOf(letter);
-    $("oppositeValue").textContent = oppositeOf(letter);
+    // Update actual answer values (hidden until revealed)
+    $$("#positionValue .actual").textContent = positionOf(letter);
+    $$("#oppositeValue .actual").textContent = oppositeOf(letter);
 
     $("positionAnswer").style.display =
       mode === "opposite" ? "none" : "block";
     $("oppositeAnswer").style.display =
       mode === "position" ? "none" : "block";
 
-    $("answers").style.display = revealed ? "grid" : "none";
+    // Toggle placeholder vs actual visibility
+    $$("#positionValue .placeholder").hidden = revealed;
+    $$("#positionValue .actual").hidden = !revealed;
+    $$("#oppositeValue .placeholder").hidden = revealed;
+    $$("#oppositeValue .actual").hidden = !revealed;
+
     $("hint").textContent = revealed
       ? "Remember the relationship: position + opposite letter."
       : "Try to recall the answer before revealing it.";
@@ -488,9 +505,11 @@
     if (finished) return;
 
     if (!revealed) {
+      // First click: reveal the answer
       recordCurrentLetter();
       revealed = true;
     } else {
+      // Second click: advance to next question, hide answer
       if (currentIndex === questions.length - 1) {
         finished = true;
       } else {
