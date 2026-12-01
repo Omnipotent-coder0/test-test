@@ -281,6 +281,19 @@
         <input type="text" id="denominatorInput" value="2-11" placeholder="2-11 or 2,3,5,7" />
       </div>
 
+      <div class="field">
+        <label for="quizMode">Quiz mode</label>
+        <select id="quizMode">
+          <option value="balanced">Balanced denominators</option>
+          <option value="comprehensive">All fractions (comprehensive)</option>
+        </select>
+      </div>
+
+      <div class="field" id="frequencyField" style="display: none;">
+        <label for="frequencyInput">Frequency per fraction</label>
+        <input type="number" id="frequencyInput" value="3" min="1" max="10" />
+      </div>
+
       <button id="startBtn">Start / Restart Session</button>
     </div>
   </section>
@@ -414,6 +427,34 @@
     return pool;
   }
 
+  // Build comprehensive questions: all possible proper fractions for given denominators,
+  // each repeated 'frequency' times, then shuffled.
+  function makeComprehensiveQuestions(denoms, frequency) {
+    if (denoms.length === 0) return [];
+
+    const pool = [];
+
+    // Generate all proper fractions for each denominator
+    for (const den of denoms) {
+      for (let num = 1; num < den; num++) {
+        const value = num / den;
+        const percent = (value * 100).toFixed(2);
+        // Add this fraction 'frequency' times
+        for (let i = 0; i < frequency; i++) {
+          pool.push({ num, den, value, percent });
+        }
+      }
+    }
+
+    // Fisher-Yates shuffle
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+
+    return pool;
+  }
+
   function formatDecimal(val) {
     // Round to 6 decimal places, remove trailing zeros
     const fixed = val.toFixed(6);
@@ -446,6 +487,7 @@
   function startSession() {
     const total = Number($("questionCount").value);
     const input = $("denominatorInput").value.trim();
+    const mode = $("quizMode").value;
     selectedDenoms = parseDenominators(input);
 
     if (selectedDenoms.length === 0) {
@@ -453,7 +495,13 @@
       return;
     }
 
-    questions = makeBalancedQuestions(total, selectedDenoms);
+    if (mode === "comprehensive") {
+      const frequency = Number($("frequencyInput").value) || 3;
+      questions = makeComprehensiveQuestions(selectedDenoms, frequency);
+    } else {
+      questions = makeBalancedQuestions(total, selectedDenoms);
+    }
+
     denomCounts = {};
     selectedDenoms.forEach(d => denomCounts[d] = 0);
     currentIndex = 0;
@@ -485,6 +533,7 @@
     const min = counts.length ? Math.min(...counts) : 0;
     const max = counts.length ? Math.max(...counts) : 0;
     const unique = counts.filter(n => n > 0).length;
+    const mode = $("quizMode").value;
 
     selectedDenoms.forEach(den => {
       const cell = $("denom-cell-" + den);
@@ -497,17 +546,39 @@
       $("denom-count-" + den).textContent = count;
     });
 
-    $("uniqueCount").textContent = `Unique denominators: ${unique} / ${selectedDenoms.length}`;
-    $("frequencyRange").textContent = `Frequency range: ${min}–${max}`;
+    if (mode === "comprehensive") {
+      // Count unique fractions (num/den pairs)
+      const uniqueFractions = new Set();
+      visited.forEach(idx => {
+        const q = questions[idx];
+        if (q) uniqueFractions.add(`${q.num}/${q.den}`);
+      });
+      const totalUniqueFractions = selectedDenoms.reduce((sum, d) => sum + (d - 1), 0);
+      
+      $("uniqueCount").textContent = `Unique fractions: ${uniqueFractions.size} / ${totalUniqueFractions}`;
+      $("frequencyRange").textContent = `Frequency per fraction: ${$("frequencyInput").value}`;
 
-    if (finished) {
-      $("balanceMessage").textContent =
-        `Session complete! You visited ${visited.size} of ${questions.length} questions.`;
+      if (finished) {
+        $("balanceMessage").textContent =
+          `Session complete! You visited ${visited.size} of ${questions.length} questions.`;
+      } else {
+        const freq = Number($("frequencyInput").value) || 3;
+        $("balanceMessage").textContent =
+          `Each of the ${totalUniqueFractions} fractions appears ${freq} time${freq > 1 ? 's' : ''} (${questions.length} total questions).`;
+      }
     } else {
-      const base = Math.floor(questions.length / selectedDenoms.length);
-      const extra = questions.length % selectedDenoms.length;
-      $("balanceMessage").textContent =
-        `Each denominator is scheduled ${base} or ${base + 1} times in this session.`;
+      $("uniqueCount").textContent = `Unique denominators: ${unique} / ${selectedDenoms.length}`;
+      $("frequencyRange").textContent = `Frequency range: ${min}–${max}`;
+
+      if (finished) {
+        $("balanceMessage").textContent =
+          `Session complete! You visited ${visited.size} of ${questions.length} questions.`;
+      } else {
+        const base = Math.floor(questions.length / selectedDenoms.length);
+        const extra = questions.length % selectedDenoms.length;
+        $("balanceMessage").textContent =
+          `Each denominator is scheduled ${base} or ${base + 1} times in this session.`;
+      }
     }
   }
 
@@ -603,6 +674,21 @@
   $("nextBtn").addEventListener("click", goNext);
   $("prevBtn").addEventListener("click", goPrevious);
 
+  // Show/hide frequency field based on quiz mode
+  $("quizMode").addEventListener("change", () => {
+    const mode = $("quizMode").value;
+    $("frequencyField").style.display = mode === "comprehensive" ? "block" : "none";
+    // Update question count label for comprehensive mode
+    const countLabel = $("questionCount").parentElement.querySelector("label");
+    if (mode === "comprehensive") {
+      countLabel.textContent = "Questions per session (auto-calculated)";
+      $("questionCount").disabled = true;
+    } else {
+      countLabel.textContent = "Questions per session";
+      $("questionCount").disabled = false;
+    }
+  });
+
   // Allow Enter in denominator input to start
   $("denominatorInput").addEventListener("keydown", e => {
     if (e.key === "Enter") {
@@ -628,6 +714,9 @@
       goPrevious();
     }
   });
+
+  // Initialize UI state for quiz mode
+  $("quizMode").dispatchEvent(new Event("change"));
 
   // Auto-start session on page load
   startFreshSession();
